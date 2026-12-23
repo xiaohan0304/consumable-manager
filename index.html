@@ -223,9 +223,16 @@
   <div class="foot">《低代码开发实践》结课作品 · 项目五</div>
 </div>
 
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
+// ============ 1. 连接云数据库（Supabase） ============
+const SUPABASE_URL = 'https://bzyvpqwqgulpecdovqgq.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_LHAdJGnWuyV2B7oSyQpjfg_U4fls2Qp';
+const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
 let currentStatus = '全部';
 let inventoryList = [];
+let allRecords = [];
 
 // ---------- 工具 ----------
 function $(id) { return document.getElementById(id); }
@@ -234,7 +241,7 @@ function fmtTime(str) {
   if (!str) return '';
   const d = new Date(str);
   const p = n => (n < 10 ? '0' + n : n);
-  return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+  return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
 }
 
 function badge(status) {
@@ -243,21 +250,21 @@ function badge(status) {
   return '<span class="badge reject">已驳回</span>';
 }
 
-// ---------- 加载库存 ----------
+// ---------- 2. 加载库存 ----------
 async function loadInventory() {
-  const res = await fetch('/api/inventory');
-  const list = await res.json();
-  inventoryList = Array.isArray(list) ? list : [];
+  const { data, error } = await db.from('inventory').select('*').order('id', { ascending: true });
+  if (error) { alert('库存读取失败：' + error.message); return; }
 
+  inventoryList = data || [];
   const bar = $('stockBar');
   bar.innerHTML = '<span class="stock-title">当前库存：</span>';
   const sel = $('itemName');
   sel.innerHTML = '<option value="">请选择物品</option>';
 
-  inventoryList.forEach(item => {
+  inventoryList.forEach(function (item) {
     const chip = document.createElement('span');
     chip.className = 'stock-chip' + (item.stock <= 5 ? ' low' : '');
-    chip.innerHTML = `${item.item_name} <b>${item.stock}</b>`;
+    chip.innerHTML = item.item_name + ' <b>' + item.stock + '</b>';
     bar.appendChild(chip);
 
     const opt = document.createElement('option');
@@ -267,20 +274,23 @@ async function loadInventory() {
   });
 }
 
-// ---------- 加载领用记录 ----------
+// ---------- 3. 加载领用记录 ----------
 async function loadList() {
+  const { data, error } = await db.from('requisitions').select('*').order('created_at', { ascending: false });
   const tbody = $('tbody');
-  const url = '/api/requisitions?status=' + encodeURIComponent(currentStatus);
-  const res = await fetch(url);
-  const list = await res.json();
 
-  if (!Array.isArray(list) || list.length === 0) {
+  if (error) { tbody.innerHTML = '<tr><td colspan="9" class="empty">读取失败：' + error.message + '</td></tr>'; return; }
+
+  allRecords = data || [];
+  const list = currentStatus === '全部' ? allRecords : allRecords.filter(function (r) { return r.status === currentStatus; });
+
+  if (list.length === 0) {
     tbody.innerHTML = '<tr><td colspan="9" class="empty">暂无记录</td></tr>';
     return;
   }
 
   tbody.innerHTML = list.map(function (r, i) {
-    var ops = '';
+    let ops = '';
     if (r.status !== '已发放') {
       ops += '<button class="give" onclick="changeStatus(' + r.id + ',\'已发放\')">标记已发放</button>';
     }
@@ -303,36 +313,37 @@ async function loadList() {
   }).join('');
 }
 
-// ---------- 提交申请 ----------
+// ---------- 4. 提交领用申请 ----------
 async function submitForm() {
   const msg = $('formMsg');
   msg.className = 'msg';
   msg.textContent = '';
 
-  const body = {
-    item_name: $('itemName').value,
-    spec: $('spec').value.trim(),
-    quantity: $('quantity').value,
-    applicant: $('applicant').value.trim(),
-    purpose: $('purpose').value.trim()
-  };
+  const itemName = $('itemName').value;
+  const spec = $('spec').value.trim();
+  const quantity = $('quantity').value;
+  const applicant = $('applicant').value.trim();
+  const purpose = $('purpose').value.trim();
 
-  if (!body.item_name) { msg.className = 'msg err'; msg.textContent = '请选择物品名称'; return; }
-  if (!body.quantity) { msg.className = 'msg err'; msg.textContent = '请填写领用数量'; return; }
-  if (!body.applicant) { msg.className = 'msg err'; msg.textContent = '请填写领用人'; return; }
+  if (!itemName) { msg.className = 'msg err'; msg.textContent = '请选择物品名称'; return; }
+  if (!quantity || Number(quantity) <= 0) { msg.className = 'msg err'; msg.textContent = '请填写正确的领用数量'; return; }
+  if (!applicant) { msg.className = 'msg err'; msg.textContent = '请填写领用人'; return; }
 
-  const res = await fetch('/api/requisitions', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body)
-  });
-  const data = await res.json();
+  // 先查这件物品的库存，不够就不让提交
+  const inv = inventoryList.find(function (x) { return x.item_name === itemName; });
+  if (!inv) { msg.className = 'msg err'; msg.textContent = '库存表中没有该物品'; return; }
+  if (inv.stock < Number(quantity)) { msg.className = 'msg err'; msg.textContent = '库存不足，当前仅剩 ' + inv.stock; return; }
 
-  if (!res.ok) {
-    msg.className = 'msg err';
-    msg.textContent = data.error || '提交失败';
-    return;
-  }
+  const { error } = await db.from('requisitions').insert([{
+    item_name: itemName,
+    spec: spec || '无',
+    quantity: Number(quantity),
+    applicant: applicant,
+    purpose: purpose || '无',
+    status: '待发放'
+  }]);
+
+  if (error) { msg.className = 'msg err'; msg.textContent = '提交失败：' + error.message; return; }
 
   msg.className = 'msg ok';
   msg.textContent = '提交成功！';
@@ -350,40 +361,60 @@ function resetForm(keepMsg) {
   if (!keepMsg) $('formMsg').textContent = '';
 }
 
-// ---------- 改状态 ----------
+// ---------- 5. 修改状态（发放时扣库存，撤销发放时退库存） ----------
 async function changeStatus(id, status) {
-  const res = await fetch('/api/requisitions/' + id, {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ status })
-  });
-  const data = await res.json();
-  if (!res.ok) { alert(data.error || '操作失败'); return; }
+  const r = allRecords.find(function (x) { return x.id === id; });
+  if (!r) return;
+
+  const wasGiven = r.status === '已发放';
+  const willGive = status === '已发放';
+  const inv = inventoryList.find(function (x) { return x.item_name === r.item_name; });
+
+  if (!wasGiven && willGive && inv) {
+    if (inv.stock < r.quantity) { alert('库存不足，当前仅剩 ' + inv.stock + '，无法发放'); return; }
+    const up = await db.from('inventory').update({ stock: inv.stock - r.quantity }).eq('item_name', r.item_name);
+    if (up.error) { alert('库存更新失败：' + up.error.message); return; }
+  }
+
+  if (wasGiven && !willGive && inv) {
+    await db.from('inventory').update({ stock: inv.stock + r.quantity }).eq('item_name', r.item_name);
+  }
+
+  const { error } = await db.from('requisitions').update({ status: status }).eq('id', id);
+  if (error) { alert('操作失败：' + error.message); return; }
+
   await loadInventory();
   await loadList();
 }
 
-// ---------- 删除 ----------
+// ---------- 6. 删除记录（已发放的删除时自动退库存） ----------
 async function delItem(id) {
   if (!confirm('确定删除这条领用记录吗？')) return;
-  const res = await fetch('/api/requisitions/' + id, { method: 'DELETE' });
-  const data = await res.json();
-  if (!res.ok) { alert(data.error || '删除失败'); return; }
+
+  const r = allRecords.find(function (x) { return x.id === id; });
+  if (r && r.status === '已发放') {
+    const inv = inventoryList.find(function (x) { return x.item_name === r.item_name; });
+    if (inv) await db.from('inventory').update({ stock: inv.stock + r.quantity }).eq('item_name', r.item_name);
+  }
+
+  const { error } = await db.from('requisitions').delete().eq('id', id);
+  if (error) { alert('删除失败：' + error.message); return; }
+
   await loadInventory();
   await loadList();
 }
 
-// ---------- 切换筛选 ----------
-document.querySelectorAll('.tab').forEach(tab => {
-  tab.addEventListener('click', () => {
-    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+// ---------- 7. 切换筛选 ----------
+document.querySelectorAll('.tab').forEach(function (tab) {
+  tab.addEventListener('click', function () {
+    document.querySelectorAll('.tab').forEach(function (t) { t.classList.remove('active'); });
     tab.classList.add('active');
     currentStatus = tab.dataset.status;
     loadList();
   });
 });
 
-// ---------- 初始化 ----------
+// ---------- 启动 ----------
 loadInventory();
 loadList();
 </script>
