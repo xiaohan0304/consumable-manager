@@ -1,0 +1,13 @@
+{
+  "name": "consumable-manager",
+  "version": "1.0.0",
+  "description": "实训室耗材领用登记系统",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.45.0",
+    "express": "^4.19.2"
+  }
+}

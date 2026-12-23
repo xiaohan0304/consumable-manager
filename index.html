@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>实训室耗材领用登记系统</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "Microsoft YaHei", "PingFang SC", Arial, sans-serif;
+    background: #eef3f4;
+    color: #24333a;
+    padding: 28px 16px 60px;
+  }
+  .wrap { width: 1100px; margin: 0 auto; }
+
+  /* 顶部标题 */
+  .header {
+    background: linear-gradient(135deg, #0f766e, #115e59);
+    color: #fff;
+    padding: 22px 28px;
+    border-radius: 10px 10px 0 0;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .header h1 { font-size: 22px; letter-spacing: 1px; }
+  .header .sub { font-size: 13px; opacity: .8; margin-top: 6px; }
+  .header .tag {
+    font-size: 12px; border: 1px solid rgba(255,255,255,.5);
+    padding: 4px 10px; border-radius: 20px;
+  }
+
+  /* 库存栏 */
+  .stock-bar {
+    background: #fff;
+    padding: 16px 28px;
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    border-bottom: 1px solid #dfe8ea;
+  }
+  .stock-title { font-size: 13px; color: #6b7c83; align-self: center; margin-right: 4px; }
+  .stock-chip {
+    background: #e6f4f2;
+    border: 1px solid #bfe3de;
+    color: #0f766e;
+    font-size: 13px;
+    padding: 6px 14px;
+    border-radius: 6px;
+  }
+  .stock-chip b { font-size: 15px; }
+  .stock-chip.low { background: #fdecec; border-color: #f6c9c9; color: #b91c1c; }
+
+  /* 表单区 */
+  .panel {
+    background: #fff;
+    padding: 22px 28px;
+    border-radius: 0 0 10px 10px;
+    box-shadow: 0 2px 10px rgba(15,118,110,.06);
+  }
+  .panel h2 {
+    font-size: 15px; color: #0f766e; margin-bottom: 16px;
+    padding-left: 10px; border-left: 3px solid #0f766e;
+  }
+  .form-row { display: flex; gap: 14px; flex-wrap: wrap; margin-bottom: 14px; }
+  .field { display: flex; flex-direction: column; }
+  .field label { font-size: 12px; color: #6b7c83; margin-bottom: 6px; }
+  .field input, .field select {
+    border: 1px solid #cfdbde; border-radius: 6px;
+    padding: 9px 12px; font-size: 14px; outline: none;
+    background: #fbfdfd; color: #24333a;
+  }
+  .field input:focus, .field select:focus { border-color: #0f766e; background: #fff; }
+  .w180 { width: 180px; }
+  .w120 { width: 120px; }
+  .w240 { width: 240px; }
+  .w320 { width: 320px; }
+
+  .actions { display: flex; gap: 10px; align-items: center; }
+  button {
+    cursor: pointer; border: none; border-radius: 6px;
+    font-size: 14px; padding: 10px 22px; font-family: inherit;
+  }
+  .btn-main { background: #0f766e; color: #fff; }
+  .btn-main:hover { background: #115e59; }
+  .btn-reset { background: #eef3f4; color: #4b5f66; }
+  .msg { font-size: 13px; margin-left: 6px; }
+  .msg.ok { color: #0f766e; }
+  .msg.err { color: #b91c1c; }
+
+  /* 列表区 */
+  .list-panel {
+    background: #fff; margin-top: 20px; padding: 22px 28px 26px;
+    border-radius: 10px; box-shadow: 0 2px 10px rgba(15,118,110,.06);
+  }
+  .list-head {
+    display: flex; justify-content: space-between; align-items: center;
+    margin-bottom: 16px;
+  }
+  .list-head h2 {
+    font-size: 15px; color: #0f766e; padding-left: 10px;
+    border-left: 3px solid #0f766e;
+  }
+  .tabs { display: flex; gap: 8px; }
+  .tab {
+    font-size: 13px; padding: 6px 16px; border-radius: 20px;
+    background: #eef3f4; color: #4b5f66; cursor: pointer;
+  }
+  .tab.active { background: #0f766e; color: #fff; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  th {
+    background: #f4f8f8; color: #4b5f66; font-weight: normal;
+    text-align: left; padding: 11px 10px; border-bottom: 1px solid #e2eaec;
+    white-space: nowrap;
+  }
+  td { padding: 11px 10px; border-bottom: 1px solid #eef2f3; color: #33474f; }
+  tr:hover td { background: #fafcfc; }
+  .empty { text-align: center; color: #97a7ad; padding: 40px 0; font-size: 13px; }
+
+  .badge {
+    display: inline-block; font-size: 12px; padding: 3px 10px;
+    border-radius: 12px; white-space: nowrap;
+  }
+  .badge.wait { background: #fff7ed; color: #c2410c; border: 1px solid #fed7aa; }
+  .badge.done { background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; }
+  .badge.reject { background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; }
+
+  .op button {
+    font-size: 12px; padding: 5px 10px; margin-right: 6px;
+    border-radius: 4px; background: #eef3f4; color: #33525a;
+  }
+  .op button.give { background: #ecfdf5; color: #047857; }
+  .op button.rej { background: #fff7ed; color: #c2410c; }
+  .op button.del { background: #fef2f2; color: #b91c1c; }
+  .op button:hover { opacity: .8; }
+
+  .foot { text-align: center; font-size: 12px; color: #a0b0b5; margin-top: 18px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- 标题 -->
+  <div class="header">
+    <div>
+      <h1>实训室耗材领用登记系统</h1>
+      <div class="sub">信息工程学院 · 实训室耗材管理平台</div>
+    </div>
+    <div class="tag">电脑端管理页面</div>
+  </div>
+
+  <!-- 库存栏 -->
+  <div class="stock-bar" id="stockBar">
+    <span class="stock-title">当前库存：</span>
+  </div>
+
+  <!-- 申请表单 -->
+  <div class="panel">
+    <h2>提交领用申请</h2>
+    <div class="form-row">
+      <div class="field">
+        <label>物品名称</label>
+        <select id="itemName" class="w180">
+          <option value="">请选择物品</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>规格型号</label>
+        <input id="spec" class="w180" placeholder="如：500张/包" />
+      </div>
+      <div class="field">
+        <label>领用数量</label>
+        <input id="quantity" class="w120" type="number" min="1" placeholder="数量" />
+      </div>
+      <div class="field">
+        <label>领用人</label>
+        <input id="applicant" class="w180" placeholder="姓名" />
+      </div>
+      <div class="field">
+        <label>用途说明</label>
+        <input id="purpose" class="w240" placeholder="如：软件工程实训课使用" />
+      </div>
+    </div>
+    <div class="actions">
+      <button class="btn-main" onclick="submitForm()">提交申请</button>
+      <button class="btn-reset" onclick="resetForm()">重置</button>
+      <span class="msg" id="formMsg"></span>
+    </div>
+  </div>
+
+  <!-- 记录列表 -->
+  <div class="list-panel">
+    <div class="list-head">
+      <h2>领用记录</h2>
+      <div class="tabs" id="tabs">
+        <span class="tab active" data-status="全部">全部</span>
+        <span class="tab" data-status="待发放">待发放</span>
+        <span class="tab" data-status="已发放">已发放</span>
+        <span class="tab" data-status="已驳回">已驳回</span>
+      </div>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th style="width:60px">序号</th>
+          <th>物品名称</th>
+          <th>规格</th>
+          <th style="width:80px">数量</th>
+          <th>领用人</th>
+          <th>用途</th>
+          <th style="width:130px">提交时间</th>
+          <th style="width:90px">状态</th>
+          <th style="width:210px">操作</th>
+        </tr>
+      </thead>
+      <tbody id="tbody">
+        <tr><td colspan="9" class="empty">加载中…</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="foot">《低代码开发实践》结课作品 · 项目五</div>
+</div>
+
+<script>
+let currentStatus = '全部';
+let inventoryList = [];
+
+// ---------- 工具 ----------
+function $(id) { return document.getElementById(id); }
+
+function fmtTime(str) {
+  if (!str) return '';
+  const d = new Date(str);
+  const p = n => (n < 10 ? '0' + n : n);
+  return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+function badge(status) {
+  if (status === '待发放') return '<span class="badge wait">待发放</span>';
+  if (status === '已发放') return '<span class="badge done">已发放</span>';
+  return '<span class="badge reject">已驳回</span>';
+}
+
+// ---------- 加载库存 ----------
+async function loadInventory() {
+  const res = await fetch('/api/inventory');
+  const list = await res.json();
+  inventoryList = Array.isArray(list) ? list : [];
+
+  const bar = $('stockBar');
+  bar.innerHTML = '<span class="stock-title">当前库存：</span>';
+  const sel = $('itemName');
+  sel.innerHTML = '<option value="">请选择物品</option>';
+
+  inventoryList.forEach(item => {
+    const chip = document.createElement('span');
+    chip.className = 'stock-chip' + (item.stock <= 5 ? ' low' : '');
+    chip.innerHTML = `${item.item_name} <b>${item.stock}</b>`;
+    bar.appendChild(chip);
+
+    const opt = document.createElement('option');
+    opt.value = item.item_name;
+    opt.textContent = item.item_name + '（库存 ' + item.stock + '）';
+    sel.appendChild(opt);
+  });
+}
+
+// ---------- 加载领用记录 ----------
+async function loadList() {
+  const tbody = $('tbody');
+  const url = '/api/requisitions?status=' + encodeURIComponent(currentStatus);
+  const res = await fetch(url);
+  const list = await res.json();
+
+  if (!Array.isArray(list) || list.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="9" class="empty">暂无记录</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = list.map(function (r, i) {
+    var ops = '';
+    if (r.status !== '已发放') {
+      ops += '<button class="give" onclick="changeStatus(' + r.id + ',\'已发放\')">标记已发放</button>';
+    }
+    if (r.status !== '已驳回') {
+      ops += '<button class="rej" onclick="changeStatus(' + r.id + ',\'已驳回\')">驳回</button>';
+    }
+    ops += '<button class="del" onclick="delItem(' + r.id + ')">删除</button>';
+
+    return '<tr>' +
+      '<td>' + (i + 1) + '</td>' +
+      '<td>' + r.item_name + '</td>' +
+      '<td>' + (r.spec || '无') + '</td>' +
+      '<td>' + r.quantity + '</td>' +
+      '<td>' + r.applicant + '</td>' +
+      '<td>' + (r.purpose || '无') + '</td>' +
+      '<td>' + fmtTime(r.created_at) + '</td>' +
+      '<td>' + badge(r.status) + '</td>' +
+      '<td class="op">' + ops + '</td>' +
+      '</tr>';
+  }).join('');
+}
+
+// ---------- 提交申请 ----------
+async function submitForm() {
+  const msg = $('formMsg');
+  msg.className = 'msg';
+  msg.textContent = '';
+
+  const body = {
+    item_name: $('itemName').value,
+    spec: $('spec').value.trim(),
+    quantity: $('quantity').value,
+    applicant: $('applicant').value.trim(),
+    purpose: $('purpose').value.trim()
+  };
+
+  if (!body.item_name) { msg.className = 'msg err'; msg.textContent = '请选择物品名称'; return; }
+  if (!body.quantity) { msg.className = 'msg err'; msg.textContent = '请填写领用数量'; return; }
+  if (!body.applicant) { msg.className = 'msg err'; msg.textContent = '请填写领用人'; return; }
+
+  const res = await fetch('/api/requisitions', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body)
+  });
+  const data = await res.json();
+
+  if (!res.ok) {
+    msg.className = 'msg err';
+    msg.textContent = data.error || '提交失败';
+    return;
+  }
+
+  msg.className = 'msg ok';
+  msg.textContent = '提交成功！';
+  resetForm(true);
+  await loadInventory();
+  await loadList();
+}
+
+function resetForm(keepMsg) {
+  $('itemName').value = '';
+  $('spec').value = '';
+  $('quantity').value = '';
+  $('applicant').value = '';
+  $('purpose').value = '';
+  if (!keepMsg) $('formMsg').textContent = '';
+}
+
+// ---------- 改状态 ----------
+async function changeStatus(id, status) {
+  const res = await fetch('/api/requisitions/' + id, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ status })
+  });
+  const data = await res.json();
+  if (!res.ok) { alert(data.error || '操作失败'); return; }
+  await loadInventory();
+  await loadList();
+}
+
+// ---------- 删除 ----------
+async function delItem(id) {
+  if (!confirm('确定删除这条领用记录吗？')) return;
+  const res = await fetch('/api/requisitions/' + id, { method: 'DELETE' });
+  const data = await res.json();
+  if (!res.ok) { alert(data.error || '删除失败'); return; }
+  await loadInventory();
+  await loadList();
+}
+
+// ---------- 切换筛选 ----------
+document.querySelectorAll('.tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    tab.classList.add('active');
+    currentStatus = tab.dataset.status;
+    loadList();
+  });
+});
+
+// ---------- 初始化 ----------
+loadInventory();
+loadList();
+</script>
+</body>
+</html>
